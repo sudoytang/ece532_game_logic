@@ -152,6 +152,7 @@ struct Keyboard {
 
 		axi_ps2_IntrEnable(&Ps2Inst, axi_ps2_IPIXR_RX_ALL);
 		axi_ps2_IntrGlobalEnable(&Ps2Inst);
+		return XST_SUCCESS;
 	}
 };
 

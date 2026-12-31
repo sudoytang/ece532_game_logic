@@ -60,6 +60,14 @@ SECTIONS
    KEEP (*(.fini))
 } > mig_7series_0_memaddr
 
+.init_array : {
+   . = ALIGN(4);
+   __init_array_start = .;
+   KEEP (*(SORT_BY_INIT_PRIORITY(.init_array.*)))
+   KEEP (*(.init_array))
+   __init_array_end = .;
+} > mig_7series_0_memaddr
+
 .ctors : {
    __CTOR_LIST__ = .;
    ___CTORS_LIST___ = .;
@@ -212,3 +220,6 @@ _SDA2_BASE_ = __sdata2_start + ((__sbss2_end - __sdata2_start) / 2 );
 _end = .;
 }
 
+
+/* memory/memory.cpp reserves the next 32 MiB for TLSF. */
+ASSERT(_stack <= 0x84000000, "DDR image overlaps the TLSF pool")

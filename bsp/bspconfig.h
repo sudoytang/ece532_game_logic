@@ -1,0 +1,1 @@
+/* Standalone defaults. No external sleep timer is selected. */
