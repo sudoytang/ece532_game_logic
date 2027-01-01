@@ -192,7 +192,7 @@ struct Car {
     	}
     	if (v_y > 0) {
     		v_y++;
-    	} else if (v_x < 0) {
+    	} else if (v_y < 0) {
     		v_y--;
     	}
     	// test x-axis
