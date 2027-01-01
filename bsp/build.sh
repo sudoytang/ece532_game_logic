@@ -17,9 +17,10 @@ common=$emb/lib/bsp/standalone/src/common
 drv=$emb/XilinxProcessorIPLib/drivers
 prefix=${CROSS_COMPILE:-microblazeel-elf-}
 unset C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH CPATH
+# GCC 14.2 MicroBlaze peephole2 can erase FINT before an unrelated branch.
 flags=(-mlittle-endian -mcpu=v10.0 -mhard-float -mxl-float-convert -mxl-float-sqrt
        -mno-xl-soft-mul -mno-xl-soft-div -mxl-multiply-high -mxl-barrel-shift
-       -mxl-pattern-compare -O2 -ffunction-sections -fdata-sections
+       -mxl-pattern-compare -O2 -fno-peephole2 -ffunction-sections -fdata-sections
        -DMICROBLAZE_EXCEPTIONS_G_H -fno-delete-null-pointer-checks -ffile-prefix-map="$PWD"=. -ffile-prefix-map="$emb"=embeddedsw -ffile-prefix-map="$hw"=hardware -I bsp -I "$mb" -I "$common" -I "$ps2"
        -I "$drv/intc/src" -I "$drv/tmrctr/src" -I "$drv/axidma/src" -I "$drv/axivdma/src")
 sources=(bsp/{config.c,start.S,runtime.c} memory/tlsf/tlsf.c
