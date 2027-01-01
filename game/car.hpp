@@ -178,89 +178,40 @@ struct Car {
     	}
     }
 
-    static std::pair<bool /* x-collide */, bool /* y-collide */>
-    calcMapCollision(const Map& map, float pos_x, float pos_y, float v_x, float v_y) {
-    	int ipos_x = int(pos_x);
-    	int ipos_y = int(pos_y);
+    // Keep the pixel sweep separate from the floating-point physics loop.
+    // With GCC 14.2 for MicroBlaze, the old inlined loop lost the Y load.
+    [[gnu::noinline]] static std::pair<bool, bool>
+    calcMapCollision(const Map& map, int x, int y, int next_x, int next_y) {
+        auto solid = [&map](int px, int py) {
+            return px < 0 || px >= 800 || py < 0 || py >= 600 || map[py][px];
+        };
 
-    	bool collide_x = false;
-    	bool collide_y = false;
-    	if (v_x > 0) {
-    		v_x++;
-    	} else if (v_x < 0) {
-    		v_x--;
-    	}
-    	if (v_y > 0) {
-    		v_y++;
-    	} else if (v_x < 0) {
-    		v_y--;
-    	}
-    	// test x-axis
-    	for (int py = ipos_y + COLLIBOX_Y0; py <= ipos_y + COLLIBOX_Y1; py++)
-    	for (int px = ipos_x + COLLIBOX_X0; px <= ipos_x + COLLIBOX_X1; px++) {
-    		if (map[py][px]) {
-    			xil_printf("already stuck!\n");
-    		}
-    		if (map[int(py + v_y)][px]) {
-    			collide_y = true;
-    		}
-    		if (map[py][int(px + v_x)]) {
-    			collide_x = true;
-    		}
-    		if (collide_x && collide_y) {
-    			return {collide_x, collide_y};
-    		}
-    		if (!collide_x && !collide_y && map[int(py + v_y)][int(px + v_x)]) {
-    			collide_x = true;
-    			collide_y = true;
-    			return {collide_x, collide_y};
-    		}
-    	}
-
-
-
-
-//    	if (map[ipos_y + COLLIBOX_Y0][new_x + COLLIBOX_X0]
-//		||  map[ipos_y + COLLIBOX_Y0][new_x + COLLIBOX_XMID]
-//		||  map[ipos_y + COLLIBOX_Y0][new_x + COLLIBOX_X1] // top 3 points
-//		||  map[ipos_y + COLLIBOX_Y1][new_x + COLLIBOX_X0]
-//		||  map[ipos_y + COLLIBOX_Y1][new_x + COLLIBOX_XMID]
-//		||  map[ipos_y + COLLIBOX_Y1][new_x + COLLIBOX_X1] // bottom 3 points
-//    	) {
-//    		collide_x = true;
-//    	}
-//    	// test y-axis
-//    	if (map[new_y + COLLIBOX_Y0][ipos_x + COLLIBOX_X0]
-//		||  map[new_y + COLLIBOX_Y0][ipos_x + COLLIBOX_XMID]
-//		||  map[new_y + COLLIBOX_Y0][ipos_x + COLLIBOX_X1] // top 3 points
-//		||  map[new_y + COLLIBOX_Y1][ipos_x + COLLIBOX_X0]
-//		||  map[new_y + COLLIBOX_Y1][ipos_x + COLLIBOX_XMID]
-//		||  map[new_y + COLLIBOX_Y1][ipos_x + COLLIBOX_X1] // bottom 3 points
-//    	) {
-//    		collide_y = true;
-//    	}
-//    	if (collide_x || collide_y) {
-//        	return {collide_x, collide_y};
-//    	}
-
-    	// there is a problem if the corner of the car hits the boundary:
-    	// if [ipos_y, new_x] is ok, and [new_y, iposx] is ok
-    	// but [ipos_y, ipos_x] is not ok
-
-
-//    	if (map[new_y + COLLIBOX_Y0][new_x + COLLIBOX_X0]
-//		||  map[new_y + COLLIBOX_Y0][new_x + COLLIBOX_XMID]
-//		||  map[new_y + COLLIBOX_Y0][new_x + COLLIBOX_X1] // top 3 points
-//		||  map[new_y + COLLIBOX_Y1][new_x + COLLIBOX_X0]
-//		||  map[new_y + COLLIBOX_Y1][new_x + COLLIBOX_XMID]
-//		||  map[new_y + COLLIBOX_Y1][new_x + COLLIBOX_X1] // bottom 3 points
-//    	) {
-//    		collide_x = true;
-//    		collide_y = true;
-//    	}
-
-    	return {collide_x, collide_y};
+        // Sweep the leading edges so a fast car cannot skip a thin wall.
+        // If X is blocked, slide along the wall at the original X.
+        const int dx = next_x > x ? 1 : -1;
+        const int dy = next_y > y ? 1 : -1;
+        bool hit_x = false;
+        for (int i = x; i != next_x && !hit_x; i += dx) {
+            int px = i + dx + (dx > 0 ? COLLIBOX_X1 : COLLIBOX_X0);
+            for (int j = COLLIBOX_Y0; j <= COLLIBOX_Y1; ++j) {
+                if (solid(px, y + j)) {
+                    hit_x = true;
+                    break;
+                }
+            }
+        }
+        const int final_x = hit_x ? x : next_x;
+        for (int i = y; i != next_y; i += dy) {
+            int py = i + dy + (dy > 0 ? COLLIBOX_Y1 : COLLIBOX_Y0);
+            for (int j = COLLIBOX_X0; j <= COLLIBOX_X1; ++j) {
+                if (solid(final_x + j, py)) {
+                    return {hit_x, true};
+                }
+            }
+        }
+        return {hit_x, false};
     }
+
     std::pair<bool /* x-collide */, bool /* y-collide */>
     calcCarsCollision() {
     	float x0 = x[0];
@@ -320,7 +271,9 @@ struct Car {
             vx[id] *= (1 - FRICTION);
             vy[id] *= (1 - FRICTION);
 
-            map_collision[id] = calcMapCollision(map, x[id], y[id], vx[id], vy[id]);
+            map_collision[id] = calcMapCollision(
+                map, int(x[id]), int(y[id]),
+                int(x[id] + vx[id]), int(y[id] + vy[id]));
             // Wall collision
             if (map_collision[id].first) {
             	vx[id] = 0.f;
